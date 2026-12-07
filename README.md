@@ -2,6 +2,10 @@
 
 Evidence-first, read-only Gno transaction diagnostics. No wallet connection, signing, broadcasting, retry, private-key input, or user accounts.
 
+## Cloudflare preview
+
+The preview is deployed as a Cloudflare Worker with the UI and read-only RPC proxy in one Worker. The deployable source is `worker.js`. It exposes only `GET /` and `POST /api/rpc` (`status` and exact-hash `tx` methods); transaction broadcast methods are rejected. The original Vercel `api/rpc.js` remains for the Vercel target.
+
 ## Run locally
 
 Requires Node.js 20+.
