@@ -1,0 +1,122 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
+type Network = "onyx" | "mainnet";
+type Report = {
+  status: string; title: string; explanation: string; next: string; feeNote: string;
+  network: string; chain: string; hash?: string; height?: string | number;
+  index?: string | number; wanted?: string; used?: string; fee?: string;
+  raw?: string; confidence?: string; kind?: string;
+};
+const NETWORKS: Record<Network, { chain: string; label: string; explorer: string }> = {
+  onyx: { chain: "onyx-1", label: "Onyx testnet", explorer: "https://www.gnoexplorer.com" },
+  mainnet: { chain: "gnoland-1", label: "Gno mainnet", explorer: "https://www.gnoexplorer.com" },
+};
+const FIXTURES: Record<string, Report> = {
+  fee: { status: "UNRESOLVED", title: "The offered network fee is too low", explanation: "The transaction was rejected during pre-execution checks because its offered fee was below the current minimum.", next: "Refresh current network fee guidance and review fee settings before submitting again.", feeNote: "Pre-execution rejection; not an included execution fee.", network: "Onyx testnet", chain: "onyx-1", raw: "insufficient fees; got: 1 required: 2", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
+  sim: { status: "UNRESOLVED", title: "The simulation ran out of gas", explanation: "The gas limit was insufficient during pre-broadcast simulation.", next: "Review the operation and gas estimate before deciding whether to submit.", feeNote: "Simulation occurs before broadcast; no on-chain execution fee.", network: "Onyx testnet", chain: "onyx-1", raw: "out of gas in simulation", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
+  oog: { status: "INCLUDED FAILURE", title: "The included transaction ran out of gas", explanation: "Execution exceeded the gas limit after inclusion.", next: "Do not blindly retry. Review the realm operation and returned gas and fee fields.", feeNote: "Included failures can consume gas; inspect the transaction result.", network: "Onyx testnet", chain: "onyx-1", raw: "out of gas", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
+  pool: { status: "INCLUDED FAILURE", title: "This pool is currently locked", explanation: "The pool cannot be modified while its lock is active.", next: "Avoid repeated retries; check pool state or contact GnoSwap support.", feeNote: "Inspect returned transaction fee fields if included.", network: "Onyx testnet", chain: "onyx-1", raw: "[GNOSWAP-POOL-014] cannot modify pool while locked", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
+  unknown: { status: "UNKNOWN", title: "The error has multiple nested causes", explanation: "A broad storage-deposit match would be unsafe. The nested cause indicates the source coins were vesting-locked.", next: "Do not apply a generic storage-deposit fix. Share the raw error with the realm maintainer.", feeNote: "No fee conclusion is established by this controlled example.", network: "Onyx testnet", chain: "onyx-1", raw: "storage-deposit processing failed because source coins are vesting-locked", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
+};
+function classify(raw: string, included: boolean) {
+  if (/vesting[ .-]?locked/i.test(raw)) return null;
+  if (/insufficient fees; got:.*required:/i.test(raw)) return FIXTURES.fee;
+  if (/out of gas.*simulation/i.test(raw)) return FIXTURES.sim;
+  if (included && /out of gas/i.test(raw)) return FIXTURES.oog;
+  for (const code of ["014", "015", "027"]) {
+    if (raw.includes("[GNOSWAP-POOL-" + code + "]")) return {
+      title: code === "014" ? "This pool is currently locked" : code === "015" ? "The requested swap price is outside the pool range" : "The pool does not have enough balance",
+      explanation: "A documented GnoSwap pool error was returned.",
+      next: "Review the pool state and quote. Do not automatically widen slippage.",
+      feeNote: "Inspect returned transaction fee fields if included.",
+    };
+  }
+  return null;
+}
+
+export default function Home() {
+  const [network, setNetwork] = useState<Network>("onyx");
+  const [hash, setHash] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [report, setReport] = useState<Report | null>(null);
+  const [copied, setCopied] = useState(false);
+  const net = NETWORKS[network];
+  const packet = useMemo(() => report ? [
+    "TxClinic support packet", "Network: " + report.network, "Chain: " + report.chain,
+    "Status: " + report.status, "Hash: " + (report.hash ?? ""), "Block: " + (report.height ?? ""),
+    "Gas wanted: " + (report.wanted ?? ""), "Gas used: " + (report.used ?? ""), "Fee: " + (report.fee ?? ""),
+    "Diagnosis: " + report.title, "Explanation: " + report.explanation,
+    "Next step: " + report.next, "Raw error: " + (report.raw ?? ""),
+  ].join("\n") : "", [report]);
+
+  async function rpc(method: "status" | "tx", params: unknown[] = []) {
+    const response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ network, method, params }) });
+    const body = await response.json();
+    if (!response.ok || body.error) throw new Error(body.error?.message ?? body.error ?? "RPC unavailable");
+    return body.result;
+  }
+  async function diagnose() {
+    const value = hash.trim();
+    if (!/^(0x)?[0-9a-f]{64}$/i.test(value)) { setError("Enter a valid 64-character hexadecimal transaction hash."); return; }
+    setBusy(true); setError(""); setReport(null);
+    const normalized = value.replace(/^0x/i, "").toUpperCase();
+    try {
+      const status = await rpc("status");
+      const node = status?.node_info?.network ?? status?.nodeInfo?.network;
+      if (node && node !== net.chain) throw new Error("Selected " + net.chain + " but RPC reports " + node);
+      const tx = await rpc("tx", ["0x" + normalized, true]);
+      if (!tx) {
+        setReport({ status: "UNRESOLVED", title: "Transaction not verified on this node", explanation: "The exact-hash lookup returned no transaction. It may be pending, rejected before inclusion, never submitted, or unavailable from this node.", next: "Verify the hash and network. Do not infer failure from not-found.", feeNote: "No fee conclusion is available without an included result.", network: net.label, chain: net.chain, hash: normalized });
+        return;
+      }
+      const result = tx.tx_result ?? {};
+      const code = Number(result.code ?? 0);
+      const included = Number(tx.height ?? 0) > 0;
+      const raw = String(result.log ?? result.data ?? result.error ?? "");
+      const match = code === 0 ? null : classify(raw, included);
+      setReport({
+        status: !included ? "UNRESOLVED" : code === 0 ? "INCLUDED SUCCESS" : "INCLUDED FAILURE",
+        title: code === 0 ? "The transaction executed successfully" : match?.title ?? "Included failure; cause not verified",
+        explanation: code === 0 ? "The transaction was included and its execution result reports success." : match?.explanation ?? "The included transaction error does not match a verified catalogue entry. TxClinic will not guess.",
+        next: match?.next ?? "Copy the support packet and ask the realm maintainer to inspect the raw error.",
+        feeNote: match?.feeNote ?? "Review returned gas and fee fields; no more specific debit conclusion is established.",
+        network: net.label, chain: net.chain, hash: normalized, height: tx.height, index: tx.index,
+        wanted: result.gas_wanted, used: result.gas_used, fee: result.fee, raw,
+        confidence: match ? "Catalogue match" : "Not classified", kind: "LIVE RPC RESULT",
+      });
+    } catch (cause) {
+      setReport({ status: "UNRESOLVED", title: "The network lookup could not be completed", explanation: "TxClinic could not verify this transaction. This is not evidence that the transaction failed.", next: "Verify the network and hash, then try again or use the official explorer.", feeNote: "No fee conclusion is available without a verified included result.", network: net.label, chain: net.chain, hash: normalized, raw: cause instanceof Error ? cause.message : "Unknown RPC error" });
+    } finally { setBusy(false); }
+  }
+  async function copyPacket() {
+    try { await navigator.clipboard.writeText(packet); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { setCopied(false); }
+  }
+
+  return <main className="shell">
+    <header className="topbar"><a className="wordmark" href="/">txclinic<span>/</span></a><span className="top-meta">GNO TRANSACTION DIAGNOSTICS <i>·</i> READ ONLY</span></header>
+    <section className="hero"><div className="eyebrow"><span className="pulse" /> ON-CHAIN SUPPORT, WITHOUT THE GUESSWORK</div><h1>Make sense of<br /><em>the failed transaction.</em></h1><p className="lede">Paste a Gno transaction hash. TxClinic checks public chain evidence, explains verified errors in plain language, and gives you a safe next step.</p><div className="trust-row"><span>◈ No wallet connection</span><span>↗ No signing</span><span>⊘ No broadcasting</span></div></section>
+    <section className="workspace">
+      <div className="form-card"><div className="section-heading"><div><div className="eyebrow">01 / LOOK UP</div><h2>Diagnose a transaction</h2></div><span className="read-badge">PUBLIC DATA</span></div>
+        <p className="subcopy">Use a transaction hash from your wallet or block explorer.</p>
+        <label htmlFor="network">NETWORK</label><select id="network" value={network} onChange={e => setNetwork(e.target.value as Network)}><option value="onyx">Onyx testnet · onyx-1</option><option value="mainnet">Gno mainnet · gnoland-1</option></select>
+        <label htmlFor="hash">TRANSACTION HASH</label><div className="input-wrap"><input id="hash" value={hash} onChange={e => setHash(e.target.value)} onKeyDown={e => e.key === "Enter" && diagnose()} placeholder="Paste 64-character transaction hash" spellCheck={false} autoComplete="off" /><button className="primary" onClick={diagnose} disabled={busy}>{busy ? "Checking…" : <>Diagnose <span>↗</span></>}</button></div>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        <div className="examples"><span>TRY A FIXTURE</span>{Object.entries({ fee: "Minimum fee", sim: "Simulation OOG", oog: "Included OOG", pool: "Pool locked", unknown: "Unknown error" }).map(([key, label]) => <button key={key} onClick={() => setReport(FIXTURES[key])}>{label}</button>)}</div>
+      </div>
+      <aside className="side-note"><div className="shield">◇</div><div className="eyebrow">BUILT FOR SAFER DEBUGGING</div><h3>Evidence before advice.</h3><p>Every diagnosis is tied to returned chain data or a clearly labelled example. Unknown errors stay unknown.</p><div className="side-rule" /><p className="tiny">A not-found response is ambiguous. It is never labelled a failed transaction.</p></aside>
+    </section>
+    {report && <section className="report" aria-live="polite">
+      <div className="report-head"><div><div className="eyebrow">02 / DIAGNOSTIC REPORT</div><h2>Your transaction, explained.</h2></div><span className={"status " + (report.status === "INCLUDED FAILURE" ? "danger" : report.status === "INCLUDED SUCCESS" ? "success" : "")}>{report.status}</span></div>
+      <div className="diagnosis"><div className="eyebrow">{report.kind ?? "CHAIN EVIDENCE"}</div><h3>{report.title}</h3><p>{report.explanation}</p></div>
+      <div className="metrics">{[["BLOCK", report.height ?? "—"], ["GAS WANTED", report.wanted ?? "—"], ["GAS USED", report.used ?? "—"], ["FEE RETURNED", report.fee ?? "Not returned"], ["TX INDEX", report.index ?? "—"], ["CONFIDENCE", report.confidence ?? "Evidence only"]].map(([label, value]) => <div className="metric" key={label}><span>{label}</span><b>{value}</b></div>)}</div>
+      <div className="report-grid"><div className="report-block"><div className="eyebrow">SAFE NEXT STEP</div><p>{report.next}</p></div><div className="report-block"><div className="eyebrow">FEE INTERPRETATION</div><p>{report.feeNote}</p></div></div>
+      {report.raw && <div className="raw-error"><div className="eyebrow">RAW ERROR</div><code>{report.raw}</code></div>}
+      <div className="report-actions"><button className="secondary" onClick={copyPacket}>Copy support packet ↗</button>{report.hash && <a className="text-link" href={net.explorer + "/tx/" + report.hash} target="_blank" rel="noreferrer">Open explorer ↗</a>}{copied && <span className="copied">Copied to clipboard</span>}</div>
+    </section>}
+    <section className="bottom-grid"><div className="bottom-card"><div className="eyebrow">03 / SAFETY BY DESIGN</div><h3>We never touch your wallet.</h3><p>No seed phrases, private keys, signatures, automatic retries, or transaction submissions. Your lookup is read-only.</p></div><div className="bottom-card"><div className="eyebrow">GNOLAND / CATALOGUE</div><h3>Curated, not hallucinated.</h3><p>The versioned Gno-native diagnosis catalogue is being prepared for Onyx deployment. Until then, this preview uses a local catalogue mirror.</p><a href="https://docs.gno.land/resources/gnoland-networks/" target="_blank" rel="noreferrer">Gno network reference ↗</a></div></section>
+    <footer><a className="wordmark" href="/">txclinic<span>/</span></a><span>DIAGNOSE WITH EVIDENCE. ACT WITH CARE.</span></footer>
+  </main>;
+}
