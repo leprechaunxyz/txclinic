@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { classifyError, isValidHash } from "../lib/diagnosis.mjs";
 
 type Network = "onyx" | "mainnet";
 type Report = {
@@ -20,21 +21,6 @@ const FIXTURES: Record<string, Report> = {
   pool: { status: "INCLUDED FAILURE", title: "This pool is currently locked", explanation: "The pool cannot be modified while its lock is active.", next: "Avoid repeated retries; check pool state or contact GnoSwap support.", feeNote: "Inspect returned transaction fee fields if included.", network: "Onyx testnet", chain: "onyx-1", raw: "[GNOSWAP-POOL-014] cannot modify pool while locked", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
   unknown: { status: "UNKNOWN", title: "The error has multiple nested causes", explanation: "A broad storage-deposit match would be unsafe. The nested cause indicates the source coins were vesting-locked.", next: "Do not apply a generic storage-deposit fix. Share the raw error with the realm maintainer.", feeNote: "No fee conclusion is established by this controlled example.", network: "Onyx testnet", chain: "onyx-1", raw: "storage-deposit processing failed because source coins are vesting-locked", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
 };
-function classify(raw: string, included: boolean) {
-  if (/vesting[ .-]?locked/i.test(raw)) return null;
-  if (/insufficient fees; got:.*required:/i.test(raw)) return FIXTURES.fee;
-  if (/out of gas.*simulation/i.test(raw)) return FIXTURES.sim;
-  if (included && /out of gas/i.test(raw)) return FIXTURES.oog;
-  for (const code of ["014", "015", "027"]) {
-    if (raw.includes("[GNOSWAP-POOL-" + code + "]")) return {
-      title: code === "014" ? "This pool is currently locked" : code === "015" ? "The requested swap price is outside the pool range" : "The pool does not have enough balance",
-      explanation: "A documented GnoSwap pool error was returned.",
-      next: "Review the pool state and quote. Do not automatically widen slippage.",
-      feeNote: "Inspect returned transaction fee fields if included.",
-    };
-  }
-  return null;
-}
 
 export default function Home() {
   const [network, setNetwork] = useState<Network>("onyx");
@@ -60,7 +46,7 @@ export default function Home() {
   }
   async function diagnose() {
     const value = hash.trim();
-    if (!/^(0x)?[0-9a-f]{64}$/i.test(value)) { setError("Enter a valid 64-character hexadecimal transaction hash."); return; }
+    if (!isValidHash(value)) { setError("Enter a valid 64-character hexadecimal transaction hash."); return; }
     setBusy(true); setError(""); setReport(null);
     const normalized = value.replace(/^0x/i, "").toUpperCase();
     try {
@@ -76,7 +62,8 @@ export default function Home() {
       const code = Number(result.code ?? 0);
       const included = Number(tx.height ?? 0) > 0;
       const raw = String(result.log ?? result.data ?? result.error ?? "");
-      const match = code === 0 ? null : classify(raw, included);
+      const matchKey = code === 0 ? null : classifyError(raw, included);
+      const match = matchKey === "pool014" ? { title: "This pool is currently locked", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included." } : matchKey === "pool015" ? { title: "The requested swap price is outside the pool range", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included." } : matchKey === "pool027" ? { title: "The pool does not have enough balance", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included." } : matchKey ? FIXTURES[matchKey] : null;
       setReport({
         status: !included ? "UNRESOLVED" : code === 0 ? "INCLUDED SUCCESS" : "INCLUDED FAILURE",
         title: code === 0 ? "The transaction executed successfully" : match?.title ?? "Included failure; cause not verified",
