@@ -1,0 +1,13 @@
+{
+  "label": "Historical mainnet included failure; not Onyx; not live lookup",
+  "hash": "117A620DEBDB1E8B2F9182F69ED6D417D6231BB987916D27576808EEC74C938C",
+  "network": "gnoland-1",
+  "height": 1734812,
+  "index": 0,
+  "status": "included failure",
+  "gas_wanted": "192210712",
+  "gas_used": "174647080",
+  "fee": "192211ugnot",
+  "nested_cause": "transfer failed because source coins were vesting-locked during storage-deposit processing",
+  "source": "https://www.gnoexplorer.com/tx/117A620DEBDB1E8B2F9182F69ED6D417D6231BB987916D27576808EEC74C938C"
+}
