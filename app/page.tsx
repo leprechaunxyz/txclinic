@@ -105,6 +105,6 @@ export default function Home() {
       <div className="report-actions"><button className="secondary" onClick={copyPacket}>Copy support packet ↗</button>{report.hash && <a className="text-link" href={net.explorer + "/tx/" + report.hash} target="_blank" rel="noreferrer">Open explorer ↗</a>}{copied && <span className="copied">Copied to clipboard</span>}</div>
     </section>}
     <section className="bottom-grid"><div className="bottom-card"><div className="eyebrow">03 / SAFETY BY DESIGN</div><h3>We never touch your wallet.</h3><p>No seed phrases, private keys, signatures, automatic retries, or transaction submissions. Your lookup is read-only.</p></div><div className="bottom-card"><div className="eyebrow">GNOLAND / CATALOGUE</div><h3>Curated, not hallucinated.</h3><p>The versioned Gno-native diagnosis catalogue is being prepared for Onyx deployment. Until then, this preview uses a local catalogue mirror.</p><a href="https://docs.gno.land/resources/gnoland-networks/" target="_blank" rel="noreferrer">Gno network reference ↗</a></div></section>
-    <footer><a className="wordmark" href="/">txclinic<span>/</span></a><span>DIAGNOSE WITH EVIDENCE. ACT WITH CARE.</span></footer>
+    <footer><Link className="wordmark" href="/">txclinic<span>/</span></Link><span>DIAGNOSE WITH EVIDENCE. ACT WITH CARE.</span></footer>
   </main>;
 }
