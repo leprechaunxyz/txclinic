@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { classifyError, isValidHash } from "../lib/diagnosis.mjs";
 
 type Network = "onyx" | "mainnet";
@@ -83,7 +84,7 @@ export default function Home() {
   }
 
   return <main className="shell">
-    <header className="topbar"><a className="wordmark" href="/">txclinic<span>/</span></a><span className="top-meta">GNO TRANSACTION DIAGNOSTICS <i>·</i> READ ONLY</span></header>
+    <header className="topbar"><Link className="wordmark" href="/">txclinic<span>/</span></Link><span className="top-meta">GNO TRANSACTION DIAGNOSTICS <i>·</i> READ ONLY</span></header>
     <section className="hero"><div className="eyebrow"><span className="pulse" /> ON-CHAIN SUPPORT, WITHOUT THE GUESSWORK</div><h1>Make sense of<br /><em>the failed transaction.</em></h1><p className="lede">Paste a Gno transaction hash. TxClinic checks public chain evidence, explains verified errors in plain language, and gives you a safe next step.</p><div className="trust-row"><span>◈ No wallet connection</span><span>↗ No signing</span><span>⊘ No broadcasting</span></div></section>
     <section className="workspace">
       <div className="form-card"><div className="section-heading"><div><div className="eyebrow">01 / LOOK UP</div><h2>Diagnose a transaction</h2></div><span className="read-badge">PUBLIC DATA</span></div>
