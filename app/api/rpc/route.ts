@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-export const runtime = "edge";
 export const dynamic = "force-dynamic";
 const NETWORKS = {
   onyx: { chainId: "onyx-1", url: "https://rpc.onyx.testnets.gno.land:443" },
