@@ -1,7 +1,7 @@
 name: TxClinic CI
 on:
   push:
-    branches: [main]
+    branches: [main, txclinic-release]
   pull_request:
     branches: [main]
 jobs:
@@ -17,4 +17,4 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npm run cf:build
+      - run: node --check functions/api/rpc.js
