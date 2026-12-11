@@ -34,7 +34,7 @@ test("simulation out-of-gas is not treated as included out-of-gas", () => {
 });
 test("Cloudflare Pages RPC proxy permits only read-only status and tx methods", () => {
   const route = fs.readFileSync(path.join(__dirname, "..", "functions", "api", "rpc.js"), "utf8");
-  assert.match(route, /["status", "tx", "abci_query"]/);
+  assert.match(route, /\["status", "tx", "abci_query"\]/);
   assert.match(route, /0x\[0-9a-fA-F\]\{64\}/);
   assert.match(route, /Only FindJSON on the TxClinic realm is permitted/);
   assert.doesNotMatch(route, /broadcast_tx/);
