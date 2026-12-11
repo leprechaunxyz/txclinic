@@ -19,7 +19,7 @@ test("rejects malformed hash", () => {
 });
 test("matches known Gno error fingerprints", () => {
   assert.equal(classifyError("insufficient fees; got: 1 required: 2"), "fee");
-  assert.equal(classifyError("out of gas in simulation"), "sim");
+  assert.equal(classifyError("out of gas in simulation", false), "sim");
   assert.equal(classifyError("out of gas"), "oog");
   assert.equal(classifyError("storage deposit: not enough deposit"), "storage");
   assert.equal(classifyError("[GNOSWAP-POOL-014] cannot modify pool while locked"), "pool014");
@@ -31,6 +31,7 @@ test("does not classify compound vesting-locked storage-deposit error", () => {
 });
 test("simulation out-of-gas is not treated as included out-of-gas", () => {
   assert.equal(classifyError("out of gas", false), null);
+  assert.equal(classifyError("out of gas in simulation", true), "oog");
 });
 test("Cloudflare Pages RPC proxy permits only read-only status and tx methods", () => {
   const route = fs.readFileSync(path.join(__dirname, "..", "functions", "api", "rpc.js"), "utf8");
