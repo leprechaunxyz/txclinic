@@ -32,11 +32,15 @@ test("does not classify compound vesting-locked storage-deposit error", () => {
 test("simulation out-of-gas is not treated as included out-of-gas", () => {
   assert.equal(classifyError("out of gas", false), null);
 });
-test("Next.js route permits only read-only status and tx methods", () => {
-  const route = fs.readFileSync(path.join(__dirname, "..", "app", "api", "rpc", "route.ts"), "utf8");
-  assert.match(route, /input\.method !== "status" && input\.method !== "tx"/);
-  assert.match(route, /tx requires a 0x-prefixed 32-byte hexadecimal hash/);
+test("Cloudflare Pages RPC proxy permits only read-only status and tx methods", () => {
+  const route = fs.readFileSync(path.join(__dirname, "..", "functions", "api", "rpc.js"), "utf8");
+  assert.match(route, /method !== "status" && method !== "tx"/);
+  assert.match(route, /0x\[0-9a-fA-F\]\{64\}/);
   assert.doesNotMatch(route, /broadcast_tx/);
+});
+test("Next.js is configured for a static Cloudflare Pages export", () => {
+  const config = fs.readFileSync(path.join(__dirname, "..", "next.config.ts"), "utf8");
+  assert.match(config, /output: "export"/);
 });
 test("the application is React/Next.js, not a standalone HTML page", () => {
   assert.equal(fs.existsSync(path.join(__dirname, "..", "app", "page.tsx")), true);
