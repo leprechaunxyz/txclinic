@@ -111,26 +111,59 @@ export default function Home() {
 
   return <main className="shell">
     <header className="topbar"><Link className="wordmark" href="/">txclinic<span>/</span></Link><span className="top-meta">GNO TRANSACTION DIAGNOSTICS <i>·</i> READ ONLY</span></header>
-    <section className="hero"><div className="eyebrow"><span className="pulse" /> ON-CHAIN SUPPORT, WITHOUT THE GUESSWORK</div><h1>Make sense of<br /><em>the failed transaction.</em></h1><p className="lede">Paste a Gno transaction hash. TxClinic checks public chain evidence, explains verified errors in plain language, and gives you a safe next step.</p><div className="trust-row"><span>◈ No wallet connection</span><span>↗ No signing</span><span>⊘ No broadcasting</span></div></section>
-    <section className="workspace">
-      <div className="form-card"><div className="section-heading"><div><div className="eyebrow">01 / LOOK UP</div><h2>Diagnose a transaction</h2></div><span className="read-badge">PUBLIC DATA</span></div>
-        <p className="subcopy">Use a transaction hash from your wallet or block explorer.</p>
-        <label htmlFor="network">NETWORK</label><select id="network" value={network} onChange={e => setNetwork(e.target.value as Network)}><option value="onyx">Onyx testnet · onyx-1</option><option value="mainnet">Gno mainnet · gnoland-1</option></select>
-        <label htmlFor="hash">TRANSACTION HASH</label><div className="input-wrap"><input id="hash" value={hash} onChange={e => setHash(e.target.value)} onKeyDown={e => e.key === "Enter" && diagnose()} placeholder="Paste 64-character transaction hash" spellCheck={false} autoComplete="off" /><button className="primary" onClick={diagnose} disabled={busy}>{busy ? "Checking…" : <>Diagnose <span>↗</span></>}</button></div>
-        {error && <p className="inline-error" role="alert">{error}</p>}
-        <div className="examples"><span>TRY A FIXTURE</span>{Object.entries({ fee: "Minimum fee", sim: "Simulation OOG", oog: "Included OOG", pool: "Pool locked", unknown: "Unknown error" }).map(([key, label]) => <button key={key} onClick={() => setReport(FIXTURES[key])}>{label}</button>)}</div>
-      </div>
-      <aside className="side-note"><div className="shield">◇</div><div className="eyebrow">BUILT FOR SAFER DEBUGGING</div><h3>Evidence before advice.</h3><p>Every diagnosis is tied to returned chain data or a clearly labelled example. Unknown errors stay unknown.</p><div className="side-rule" /><p className="tiny">A not-found response is ambiguous. It is never labelled a failed transaction.</p></aside>
-    </section>
-    {report && <section className="report" aria-live="polite">
-      <div className="report-head"><div><div className="eyebrow">02 / DIAGNOSTIC REPORT</div><h2>Your transaction, explained.</h2></div><span className={"status " + (report.status === "INCLUDED FAILURE" ? "danger" : report.status === "INCLUDED SUCCESS" ? "success" : "")}>{report.status}</span></div>
-      <div className="diagnosis"><div className="eyebrow">{report.kind ?? "CHAIN EVIDENCE"}</div><h3>{report.title}</h3><p>{report.explanation}</p></div>
-      <div className="metrics">{[["BLOCK", report.height ?? "—"], ["GAS WANTED", report.wanted ?? "—"], ["GAS USED", report.used ?? "—"], ["FEE RETURNED", report.fee ?? "Not returned"], ["TX INDEX", report.index ?? "—"], ["CONFIDENCE", report.confidence ?? "Evidence only"]].map(([label, value]) => <div className="metric" key={label}><span>{label}</span><b>{value}</b></div>)}</div>
-      <div className="report-grid"><div className="report-block"><div className="eyebrow">SAFE NEXT STEP</div><p>{report.next}</p></div><div className="report-block"><div className="eyebrow">FEE INTERPRETATION</div><p>{report.feeNote}</p></div></div>
-      {report.raw && <div className="raw-error"><div className="eyebrow">RAW ERROR</div><code>{report.raw}</code></div>}
-      <div className="report-actions"><button className="secondary" onClick={copyPacket}>Copy support packet ↗</button>{report.hash && <a className="text-link" href={net.explorer + "/tx/" + report.hash} target="_blank" rel="noreferrer">Open explorer ↗</a>}{copied && <span className="copied">Copied to clipboard</span>}</div>
-    </section>}
-    <section className="bottom-grid"><div className="bottom-card"><div className="eyebrow">03 / SAFETY BY DESIGN</div><h3>We never touch your wallet.</h3><p>No seed phrases, private keys, signatures, automatic retries, or transaction submissions. Your lookup is read-only.</p></div><div className="bottom-card"><div className="eyebrow">GNOLAND / CATALOGUE</div><h3>Curated, not hallucinated.</h3><p>The versioned Gno-native diagnosis catalogue is being prepared for Onyx deployment. Until then, this preview uses a local catalogue mirror.</p><a href="https://docs.gno.land/resources/gnoland-networks/" target="_blank" rel="noreferrer">Gno network reference ↗</a></div></section>
+    {report ? (
+      <section className="report-page">
+        <div className="report-toolbar">
+          <button className="secondary" onClick={() => { setReport(null); setHash(""); setRawError(""); setError(""); setCopied(false); }}>← New diagnosis</button>
+          <span className="eyebrow">02 / DIAGNOSTIC REPORT</span>
+        </div>
+        <section className="report" aria-live="polite">
+          <div className="report-head"><div><div className="eyebrow">TXCLINIC / EVIDENCE REPORT</div><h2>Your transaction, explained.</h2></div><span className={"status " + (report.status === "INCLUDED FAILURE" ? "danger" : report.status === "INCLUDED SUCCESS" ? "success" : "")}>{report.status}</span></div>
+          <div className="diagnosis"><div className="eyebrow">{report.kind ?? "CHAIN EVIDENCE"}</div><h3>{report.title}</h3><p>{report.explanation}</p></div>
+          {report.hash ? (
+            <div className="metrics">{[["BLOCK", report.height ?? "—"], ["GAS WANTED", report.wanted ?? "—"], ["GAS USED", report.used ?? "—"], ["FEE RETURNED", report.fee ?? "Not returned"], ["TX INDEX", report.index ?? "—"], ["CONFIDENCE", report.confidence ?? "Evidence only"]].map(([label, value]) => <div className="metric" key={label}><span>{label}</span><b>{value}</b></div>)}</div>
+          ) : (
+            <div className="metrics"><div className="metric"><span>LOOKUP TYPE</span><b>{report.kind?.includes("FIXTURE") ? "Controlled example" : "Pasted error text"}</b></div><div className="metric"><span>CHAIN EVIDENCE</span><b>Not queried</b></div><div className="metric"><span>CONFIDENCE</span><b>{report.confidence ?? "Not classified"}</b></div></div>
+          )}
+          <div className="report-grid"><div className="report-block"><div className="eyebrow">SAFE NEXT STEP</div><p>{report.next}</p></div><div className="report-block"><div className="eyebrow">FEE INTERPRETATION</div><p>{report.feeNote}</p></div></div>
+          {report.raw && <div className="raw-error"><div className="eyebrow">RAW ERROR</div><code>{report.raw}</code></div>}
+          {report.evidence && <div className="report-evidence"><div className="eyebrow">SUPPORTING REFERENCE</div><a href={report.evidence} target="_blank" rel="noreferrer">{report.evidence} ↗</a></div>}
+          {report.catalogueSource && <div className="report-source">{report.catalogueSource}</div>}
+          <div className="report-actions"><button className="secondary" onClick={copyPacket}>Copy support packet ↗</button>{report.hash && <a className="text-link" href={net.explorer + "/tx/" + report.hash} target="_blank" rel="noreferrer">Open explorer ↗</a>}{copied && <span className="copied">Copied to clipboard</span>}</div>
+        </section>
+        <section className="report-bottom"><div className="eyebrow">WHAT THIS REPORT MEANS</div><p>TxClinic separates returned chain facts from interpretation. A not-found lookup is unresolved, pasted error text is not chain evidence, and an unknown cause stays unknown.</p></section>
+      </section>
+    ) : (
+      <>
+        <section className="hero"><div className="eyebrow"><span className="pulse" /> ON-CHAIN SUPPORT, WITHOUT THE GUESSWORK</div><h1>Make sense of<br /><em>the failed transaction.</em></h1><p className="lede">Paste a Gno transaction hash or the exact wallet error. TxClinic checks public chain evidence when available, explains known errors in plain language, and gives you a safe next step.</p><div className="trust-row"><span>◈ No wallet connection</span><span>↗ No signing</span><span>⊘ No broadcasting</span></div></section>
+        <section className="workspace">
+          <div className="form-card"><div className="section-heading"><div><div className="eyebrow">01 / LOOK UP</div><h2>Diagnose a Gno error</h2></div><span className="read-badge">PUBLIC DATA</span></div>
+            <p className="subcopy">Check an included transaction, or paste an error you saw before it was broadcast.</p>
+            <div className="mode-tabs" role="tablist" aria-label="Diagnosis input type">
+              <button type="button" className={mode === "hash" ? "active" : ""} onClick={() => { setMode("hash"); setError(""); }}>Transaction hash</button>
+              <button type="button" className={mode === "error" ? "active" : ""} onClick={() => { setMode("error"); setError(""); }}>Paste error text</button>
+            </div>
+            <label htmlFor="network">NETWORK</label><select id="network" value={network} onChange={e => setNetwork(e.target.value as Network)}><option value="onyx">Onyx testnet · onyx-1</option><option value="mainnet">Gno mainnet · gnoland-1</option></select>
+            {mode === "hash" ? (
+              <>
+                <label htmlFor="hash">TRANSACTION HASH</label><div className="input-wrap"><input id="hash" value={hash} onChange={e => setHash(e.target.value)} onKeyDown={e => e.key === "Enter" && diagnose()} placeholder="Paste 64-character transaction hash" spellCheck={false} autoComplete="off" /><button className="primary" onClick={diagnose} disabled={busy}>{busy ? "Checking…" : <>Diagnose <span>↗</span></>}</button></div>
+              </>
+            ) : (
+              <>
+                <label htmlFor="raw-error">EXACT ERROR MESSAGE</label><textarea id="raw-error" value={rawError} onChange={e => setRawError(e.target.value)} placeholder="Paste the complete error message from Adena, Gnoweb or a realm…" rows={5} />
+                <button className="primary raw-submit" onClick={diagnoseRaw}>Explain this error <span>↗</span></button>
+                <p className="text-only-note">Text-only diagnosis. TxClinic cannot confirm inclusion or fees without a transaction hash.</p>
+              </>
+            )}
+            {error && <p className="inline-error" role="alert">{error}</p>}
+            <div className="examples"><span>TRY A FIXTURE</span>{Object.entries({ fee: "Minimum fee", sim: "Simulation OOG", oog: "Included OOG", storage: "Storage deposit", pool: "Pool locked", unknown: "Unknown error" }).map(([key, label]) => <button key={key} onClick={() => setReport(FIXTURES[key])}>{label}</button>)}</div>
+          </div>
+          <aside className="side-note"><div className="shield">◇</div><div className="eyebrow">BUILT FOR SAFER DEBUGGING</div><h3>Evidence before advice.</h3><p>Every live diagnosis is tied to returned chain data. Pasted errors are clearly marked as unverified text. Unknown causes stay unknown.</p><div className="side-rule" /><p className="tiny">A not-found response is ambiguous. It is never labelled a failed transaction.</p></aside>
+        </section>
+        <section className="bottom-grid"><div className="bottom-card"><div className="eyebrow">03 / SAFETY BY DESIGN</div><h3>We never touch your wallet.</h3><p>No seed phrases, private keys, signatures, automatic retries, or transaction submissions. Your lookup is read-only.</p></div><div className="bottom-card"><div className="eyebrow">GNOLAND / CATALOGUE</div><h3>Curated, not hallucinated.</h3><p>The versioned Gno-native diagnosis catalogue is being prepared for Onyx deployment. Until then, this preview uses a local catalogue mirror.</p><a href="https://docs.gno.land/resources/gnoland-networks/" target="_blank" rel="noreferrer">Gno network reference ↗</a></div></section>
+      </>
+    )}
+<div className="bottom-card"><div className="eyebrow">03 / SAFETY BY DESIGN</div><h3>We never touch your wallet.</h3><p>No seed phrases, private keys, signatures, automatic retries, or transaction submissions. Your lookup is read-only.</p></div><div className="bottom-card"><div className="eyebrow">GNOLAND / CATALOGUE</div><h3>Curated, not hallucinated.</h3><p>The versioned Gno-native diagnosis catalogue is being prepared for Onyx deployment. Until then, this preview uses a local catalogue mirror.</p><a href="https://docs.gno.land/resources/gnoland-networks/" target="_blank" rel="noreferrer">Gno network reference ↗</a></div></section>
     <footer><Link className="wordmark" href="/">txclinic<span>/</span></Link><span>DIAGNOSE WITH EVIDENCE. ACT WITH CARE.</span></footer>
   </main>;
 }
