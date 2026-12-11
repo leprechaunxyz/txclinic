@@ -46,8 +46,8 @@ export default function Home() {
 
   function encodeBase64(value: string) { return btoa(unescape(encodeURIComponent(value))); }
   function decodeBase64(value: string) { return decodeURIComponent(escape(atob(value))); }
-  async function rpc(method: "status" | "tx" | "abci_query", params: unknown = []) {
-    const response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ network, method, params }) });
+  async function rpc(method: "status" | "tx" | "abci_query", params: unknown = [], targetNetwork: Network = network) {
+    const response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ network: targetNetwork, method, params }) });
     const body = await response.json();
     if (!response.ok || body.error) throw new Error(body.error?.message ?? body.error ?? "RPC unavailable");
     return body.result;
@@ -56,7 +56,7 @@ export default function Home() {
     if (CATALOGUE_REALM.includes("g1youraddress")) return null;
     const expression = CATALOGUE_REALM + ".FindJSON(" + JSON.stringify(raw) + ", " + (included ? "true" : "false") + ")";
     try {
-      const result = await rpc("abci_query", { path: '"vm/qeval"', data: encodeBase64(expression) });
+      const result = await rpc("abci_query", { path: '"vm/qeval"', data: encodeBase64(expression) }, "onyx");
       const base = result?.response?.ResponseBase;
       if (!base || base.Error || !base.Data) return null;
       const wrapped = decodeBase64(base.Data);
