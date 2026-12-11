@@ -40,6 +40,13 @@ func TestFindJSONVestingCauseTakesPrecedence(t *testing.T) {
 	}
 }
 
+func TestFindJSONPoolCodeIsCaseInsensitive(t *testing.T) {
+	got := FindJSON("execution reverted: [gnoswap-pool-014]", false)
+	if !strings.Contains(got, "\"id\":\"gnoswap-pool-014\"") {
+		t.Fatalf("expected pool lock diagnosis, got %s", got)
+	}
+}
+
 func TestFindJSONUnknownStaysUnknown(t *testing.T) {
 	if got := FindJSON("unrecognized realm error", true); got != "{}" {
 		t.Fatalf("unknown errors must remain unknown: %s", got)
