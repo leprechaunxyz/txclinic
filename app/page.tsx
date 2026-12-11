@@ -137,7 +137,7 @@ export default function Home() {
 
   return <main className="shell">
     <header className="topbar"><Link className="wordmark" href="/">txclinic<span>/</span></Link><span className="top-meta">GNO TRANSACTION DIAGNOSTICS <i>·</i> READ ONLY</span></header>
-    {report ? (
+    {report && (
       <section className="report-page">
         <div className="report-toolbar">
           <button className="secondary" onClick={() => { setReport(null); setHash(""); setRawError(""); setError(""); setCopied(false); }}>← New diagnosis</button>
@@ -159,7 +159,8 @@ export default function Home() {
         </section>
         <section className="report-bottom"><div className="eyebrow">WHAT THIS REPORT MEANS</div><p>TxClinic separates returned chain facts from interpretation. A not-found lookup is unresolved, pasted error text is not chain evidence, and an unknown cause stays unknown.</p></section>
       </section>
-    ) : (
+    )}
+    {!report && (
       <>
         <section className="hero"><div className="eyebrow"><span className="pulse" /> ON-CHAIN SUPPORT, WITHOUT THE GUESSWORK</div><h1>Make sense of<br /><em>the failed transaction.</em></h1><p className="lede">Paste a Gno transaction hash or the exact wallet error. TxClinic checks public chain evidence when available, explains known errors in plain language, and gives you a safe next step.</p><div className="trust-row"><span>◈ No wallet connection</span><span>↗ No signing</span><span>⊘ No broadcasting</span></div></section>
         <section className="workspace">
