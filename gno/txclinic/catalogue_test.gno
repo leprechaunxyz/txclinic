@@ -27,6 +27,10 @@ func TestFindJSONIncludedGasRequiresInclusion(t *testing.T) {
 	if !strings.Contains(got, "\"id\":\"included-oog\"") {
 		t.Fatalf("expected included OOG diagnosis, got %s", got)
 	}
+	includedSimulationText := FindJSON("out of gas in simulation", true)
+	if !strings.Contains(includedSimulationText, "\"id\":\"included-oog\"") {
+		t.Fatalf("included execution evidence must take precedence over simulation wording: %s", includedSimulationText)
+	}
 }
 
 func TestFindJSONVestingCauseTakesPrecedence(t *testing.T) {
