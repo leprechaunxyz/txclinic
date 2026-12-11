@@ -59,7 +59,7 @@ func FindJSON(raw string, included bool) string {
 		if item.ID == "included-oog" && !included {
 			continue
 		}
-		if item.ID == "simulation-oog" && !strings.Contains(lower, "simulation") {
+		if item.ID == "simulation-oog" && (included || !strings.Contains(lower, "simulation")) {
 			continue
 		}
 		if strings.Contains(raw, item.Fingerprint) {
