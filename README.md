@@ -50,7 +50,7 @@ The production build exports static assets to `out/`. The Pages Function is depl
 - Root directory: repository root
 - Production branch: `txclinic-release`
 
-The Pages Function allows only `status` and exact-hash `tx` lookups. Transaction broadcasting is rejected.
+The Pages Function allows only `status`, exact-hash `tx`, and a narrowly validated read-only `vm/qeval` call to `FindJSON` on the TxClinic catalogue realm. Transaction broadcasting and arbitrary qeval expressions are rejected.
 
 ## Gno networks
 
@@ -59,7 +59,7 @@ The Pages Function allows only `status` and exact-hash `tx` lookups. Transaction
 
 ## Gno-native component
 
-`gno/txclinic/catalogue.gno` contains curated, versioned diagnosis records and read-only accessors. The catalogue is designed to be published as a realm under the deployer's public Gno namespace on Onyx. **Realm deployment is not yet completed or verified.** Until then, the preview uses a local mirror and clearly labels controlled fixtures.
+`gno/txclinic/catalogue.gno` contains curated, versioned diagnosis records and a read-only `FindJSON` fingerprint lookup. The intended Onyx realm path is `gno.land/r/<public-g1-address>/txclinic`. **Realm deployment is not yet completed or verified.** Until then, the preview uses a local mirror and clearly labels controlled fixtures.
 
 ## Security
 
