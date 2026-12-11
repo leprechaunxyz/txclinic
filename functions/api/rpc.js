@@ -10,18 +10,37 @@ export async function onRequestPost({ request }) {
     if (!config) return json({ error: "Unsupported network." }, 400);
 
     const method = input?.method;
-    if (method !== "status" && method !== "tx") {
-      return json({ error: "Only read-only status and exact-hash transaction lookups are permitted. Broadcasting is disabled." }, 403);
+    if (!["status", "tx", "abci_query"].includes(method)) {
+      return json({ error: "Only public status, exact-hash transaction lookups, and the read-only TxClinic catalogue query are permitted. Broadcasting is disabled." }, 403);
     }
 
-    const params = Array.isArray(input?.params) ? [...input.params] : [];
+    let params = input?.params ?? [];
     if (method === "tx") {
-      if (typeof params[0] !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(params[0])) {
+      if (!Array.isArray(params) || typeof params[0] !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(params[0])) {
         return json({ error: "tx requires a 0x-prefixed 32-byte hexadecimal hash." }, 400);
       }
+      params = [...params];
       params[1] = true;
     }
-    if (JSON.stringify(input).length > 4000) return json({ error: "Request is too large." }, 413);
+
+    if (method === "abci_query") {
+      if (!params || typeof params !== "object" || Array.isArray(params)) return json({ error: "Invalid catalogue query parameters." }, 400);
+      const path = String(params.path || "").replaceAll('"', "");
+      if (path !== "vm/qeval") return json({ error: "Only the TxClinic read-only catalogue query is permitted." }, 403);
+      const encoded = String(params.data || "");
+      if (encoded.length > 6000) return json({ error: "Catalogue query is too large." }, 413);
+      let expression = "";
+      try {
+        const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+        expression = new TextDecoder().decode(bytes);
+      } catch {
+        return json({ error: "Catalogue query data is not valid base64." }, 400);
+      }
+      const allowed = /^gno\.land\/r\/g1[a-z0-9]{30,60}\/txclinic\.FindJSON\("(?:[^"\\]|\\.)*", (?:true|false)\)$/s;
+      if (!allowed.test(expression)) return json({ error: "Only FindJSON on the TxClinic realm is permitted." }, 403);
+    }
+
+    if (JSON.stringify(input).length > 10000) return json({ error: "Request is too large." }, 413);
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
