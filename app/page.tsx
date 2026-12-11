@@ -9,7 +9,7 @@ type Report = {
   status: string; title: string; explanation: string; next: string; feeNote: string;
   network: string; chain: string; hash?: string; height?: string | number;
   index?: string | number; wanted?: string; used?: string; fee?: string;
-  raw?: string; confidence?: string; kind?: string;
+  raw?: string; confidence?: string; kind?: string; evidence?: string; catalogueSource?: string;
 };
 const NETWORKS: Record<Network, { chain: string; label: string; explorer: string }> = {
   onyx: { chain: "onyx-1", label: "Onyx testnet", explorer: "https://www.gnoexplorer.com" },
@@ -18,6 +18,7 @@ const NETWORKS: Record<Network, { chain: string; label: string; explorer: string
 const FIXTURES: Record<string, Report> = {
   fee: { status: "UNRESOLVED", title: "The offered network fee is too low", explanation: "The transaction was rejected during pre-execution checks because its offered fee was below the current minimum.", next: "Refresh current network fee guidance and review fee settings before submitting again.", feeNote: "Pre-execution rejection; not an included execution fee.", network: "Onyx testnet", chain: "onyx-1", raw: "insufficient fees; got: 1 required: 2", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
   sim: { status: "UNRESOLVED", title: "The simulation ran out of gas", explanation: "The gas limit was insufficient during pre-broadcast simulation.", next: "Review the operation and gas estimate before deciding whether to submit.", feeNote: "Simulation occurs before broadcast; no on-chain execution fee.", network: "Onyx testnet", chain: "onyx-1", raw: "out of gas in simulation", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
+  storage: { status: "INCLUDED FAILURE", title: "The storage-deposit limit was insufficient", explanation: "The operation attempted to write persistent data beyond its supplied storage-deposit cap. Nested causes must be inspected.", next: "Check the realm operation and storage-deposit requirements; do not confuse this with gas.", feeNote: "Storage deposit and gas are separate cost concepts.", network: "Onyx testnet", chain: "onyx-1", raw: "storage deposit: not enough deposit", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA", evidence: "https://docs.gno.land/resources/storage-deposits/" },
   oog: { status: "INCLUDED FAILURE", title: "The included transaction ran out of gas", explanation: "Execution exceeded the gas limit after inclusion.", next: "Do not blindly retry. Review the realm operation and returned gas and fee fields.", feeNote: "Included failures can consume gas; inspect the transaction result.", network: "Onyx testnet", chain: "onyx-1", raw: "out of gas", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
   pool: { status: "INCLUDED FAILURE", title: "This pool is currently locked", explanation: "The pool cannot be modified while its lock is active.", next: "Avoid repeated retries; check pool state or contact GnoSwap support.", feeNote: "Inspect returned transaction fee fields if included.", network: "Onyx testnet", chain: "onyx-1", raw: "[GNOSWAP-POOL-014] cannot modify pool while locked", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
   unknown: { status: "UNKNOWN", title: "The error has multiple nested causes", explanation: "A broad storage-deposit match would be unsafe. The nested cause indicates the source coins were vesting-locked.", next: "Do not apply a generic storage-deposit fix. Share the raw error with the realm maintainer.", feeNote: "No fee conclusion is established by this controlled example.", network: "Onyx testnet", chain: "onyx-1", raw: "storage-deposit processing failed because source coins are vesting-locked", confidence: "Catalogue example", kind: "CONTROLLED FIXTURE · NOT LIVE CHAIN DATA" },
@@ -25,7 +26,9 @@ const FIXTURES: Record<string, Report> = {
 
 export default function Home() {
   const [network, setNetwork] = useState<Network>("onyx");
+  const [mode, setMode] = useState<"hash" | "error">("hash");
   const [hash, setHash] = useState("");
+  const [rawError, setRawError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [report, setReport] = useState<Report | null>(null);
@@ -37,6 +40,7 @@ export default function Home() {
     "Gas wanted: " + (report.wanted ?? ""), "Gas used: " + (report.used ?? ""), "Fee: " + (report.fee ?? ""),
     "Diagnosis: " + report.title, "Explanation: " + report.explanation,
     "Next step: " + report.next, "Raw error: " + (report.raw ?? ""),
+    "Evidence: " + (report.evidence ?? ""), "Catalogue source: " + (report.catalogueSource ?? "local preview"),
   ].join("\n") : "", [report]);
 
   async function rpc(method: "status" | "tx", params: unknown[] = []) {
