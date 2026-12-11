@@ -83,6 +83,28 @@ export default function Home() {
       setReport({ status: "UNRESOLVED", title: "The network lookup could not be completed", explanation: "TxClinic could not verify this transaction. This is not evidence that the transaction failed.", next: "Verify the network and hash, then try again or use the official explorer.", feeNote: "No fee conclusion is available without a verified included result.", network: net.label, chain: net.chain, hash: normalized, raw: cause instanceof Error ? cause.message : "Unknown RPC error" });
     } finally { setBusy(false); }
   }
+  function diagnoseRaw() {
+    const value = rawError.trim();
+    if (value.length < 8) { setError("Paste the complete error message so TxClinic can inspect its fingerprint."); return; }
+    const key = classifyError(value, false);
+    const match = key === "pool014" ? { title: "This pool is currently locked", explanation: "A documented GnoSwap pool error was returned.", next: "Avoid repeated retries; check pool state or contact GnoSwap support.", feeNote: "Text alone cannot establish whether an execution fee was charged.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" }
+      : key === "pool015" ? { title: "The requested swap price is outside the pool range", explanation: "A documented GnoSwap pool error was returned.", next: "Review the quote and pool state. Do not automatically widen slippage.", feeNote: "Text alone cannot establish whether an execution fee was charged.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" }
+      : key === "pool027" ? { title: "The pool does not have enough balance", explanation: "A documented GnoSwap pool error was returned.", next: "Review amount, quote, price impact and available routes.", feeNote: "Text alone cannot establish whether an execution fee was charged.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" }
+      : key ? FIXTURES[key] : null;
+    setError("");
+    setReport({
+      status: "TEXT ONLY · UNVERIFIED",
+      title: match?.title ?? "No verified fingerprint match",
+      explanation: match?.explanation ?? "This message does not match a verified TxClinic fingerprint. The tool will not guess at a cause or recommend a generic fix.",
+      next: match?.next ?? "Keep the complete message and surrounding context. Share the support packet with the realm maintainer.",
+      feeNote: "Pasted text alone cannot establish whether a transaction was included or whether a fee was charged.",
+      network: net.label, chain: net.chain, raw: value,
+      confidence: match ? "Fingerprint match" : "Not classified",
+      kind: "USER-SUPPLIED ERROR · NOT CHAIN VERIFIED",
+      evidence: match?.evidence,
+      catalogueSource: "Local catalogue mirror · on-chain publication pending"
+    });
+  }
   async function copyPacket() {
     try { await navigator.clipboard.writeText(packet); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { setCopied(false); }
   }
