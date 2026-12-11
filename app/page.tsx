@@ -178,7 +178,7 @@ export default function Home() {
             ) : (
               <>
                 <label htmlFor="raw-error">EXACT ERROR MESSAGE</label><textarea id="raw-error" value={rawError} onChange={e => setRawError(e.target.value)} placeholder="Paste the complete error message from Adena, Gnoweb or a realm…" rows={5} />
-                <button className="primary raw-submit" onClick={diagnoseRaw}>Explain this error <span>↗</span></button>
+                <button className="primary raw-submit" onClick={diagnoseRaw} disabled={busy}>{busy ? "Checking catalogue…" : <>Explain this error <span>↗</span></>}</button>
                 <p className="text-only-note">Text-only diagnosis. TxClinic cannot confirm inclusion or fees without a transaction hash.</p>
               </>
             )}
