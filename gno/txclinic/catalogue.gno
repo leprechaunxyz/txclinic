@@ -1,5 +1,7 @@
 package txclinic
 
+import "strings"
+
 // Diagnosis is a curated, versioned explanation for a deterministic error
 // fingerprint. This realm intentionally exposes reads only in v0.1.
 type Diagnosis struct {
@@ -44,6 +46,28 @@ func List() []Diagnosis {
 
 // Version returns the catalogue schema/content version.
 func Version() string { return "0.1.0" }
+
+// FindJSON returns a compact JSON record for a matching fingerprint.
+// included must be true only when the exact transaction is confirmed included.
+// The function is read-only and returns {} when no safe match exists.
+func FindJSON(raw string, included bool) string {
+	lower := strings.ToLower(raw)
+	if strings.Contains(lower, "vesting-locked") || strings.Contains(lower, "vesting locked") {
+		return "{}"
+	}
+	for _, item := range catalogue {
+		if item.ID == "included-oog" && !included {
+			continue
+		}
+		if item.ID == "simulation-oog" && !strings.Contains(lower, "simulation") {
+			continue
+		}
+		if strings.Contains(raw, item.Fingerprint) {
+			return "{\"id\":\"" + item.ID + "\",\"fingerprint\":\"" + item.Fingerprint + "\",\"scope\":\"" + item.Scope + "\",\"title\":\"" + item.Title + "\",\"explanation\":\"" + item.Explanation + "\",\"safeNext\":\"" + item.SafeNext + "\",\"feeNote\":\"" + item.FeeNote + "\",\"evidence\":\"" + item.Evidence + "\",\"confidence\":\"" + item.Confidence + "\",\"version\":\"" + item.Version + "\"}"
+		}
+	}
+	return "{}"
+}
 
 func Render(path string) string {
     if path == "" || path == "/" {
