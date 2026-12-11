@@ -11,6 +11,7 @@ type Report = {
   index?: string | number; wanted?: string; used?: string; fee?: string;
   raw?: string; confidence?: string; kind?: string; evidence?: string; catalogueSource?: string;
 };
+const CATALOGUE_REALM = "gno.land/r/g1youraddress/txclinic";
 const NETWORKS: Record<Network, { chain: string; label: string; explorer: string }> = {
   onyx: { chain: "onyx-1", label: "Onyx testnet", explorer: "https://www.gnoexplorer.com" },
   mainnet: { chain: "gnoland-1", label: "Gno mainnet", explorer: "https://www.gnoexplorer.com" },
@@ -43,11 +44,30 @@ export default function Home() {
     "Evidence: " + (report.evidence ?? ""), "Catalogue source: " + (report.catalogueSource ?? "local preview"),
   ].join("\n") : "", [report]);
 
-  async function rpc(method: "status" | "tx", params: unknown[] = []) {
+  function encodeBase64(value: string) { return btoa(unescape(encodeURIComponent(value))); }
+  function decodeBase64(value: string) { return decodeURIComponent(escape(atob(value))); }
+  async function rpc(method: "status" | "tx" | "abci_query", params: unknown = []) {
     const response = await fetch("/api/rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ network, method, params }) });
     const body = await response.json();
     if (!response.ok || body.error) throw new Error(body.error?.message ?? body.error ?? "RPC unavailable");
     return body.result;
+  }
+  async function queryCatalogue(raw: string, included: boolean) {
+    if (CATALOGUE_REALM.includes("g1youraddress")) return null;
+    const expression = CATALOGUE_REALM + ".FindJSON(" + JSON.stringify(raw) + ", " + (included ? "true" : "false") + ")";
+    try {
+      const result = await rpc("abci_query", { path: '"vm/qeval"', data: encodeBase64(expression) });
+      const base = result?.response?.ResponseBase;
+      if (!base || base.Error || !base.Data) return null;
+      const wrapped = decodeBase64(base.Data);
+      const match = wrapped.match(/^\(([\s\S]*) string\)$/);
+      if (!match) return null;
+      const jsonText = JSON.parse(match[1]);
+      const record = JSON.parse(jsonText);
+      return record?.id ? record : null;
+    } catch {
+      return null;
+    }
   }
   async function diagnose() {
     const value = hash.trim();
@@ -68,7 +88,9 @@ export default function Home() {
       const included = Number(tx.height ?? 0) > 0;
       const raw = String(result.log ?? result.data ?? result.error ?? "");
       const matchKey = code === 0 ? null : classifyError(raw, included);
-      const match = matchKey === "pool014" ? { title: "This pool is currently locked", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included." } : matchKey === "pool015" ? { title: "The requested swap price is outside the pool range", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included." } : matchKey === "pool027" ? { title: "The pool does not have enough balance", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included." } : matchKey ? FIXTURES[matchKey] : null;
+      const localMatch = matchKey === "pool014" ? { title: "This pool is currently locked", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" } : matchKey === "pool015" ? { title: "The requested swap price is outside the pool range", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" } : matchKey === "pool027" ? { title: "The pool does not have enough balance", explanation: "A documented GnoSwap pool error was returned.", next: "Review the pool state and quote. Do not automatically widen slippage.", feeNote: "Inspect returned transaction fee fields if included.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" } : matchKey ? FIXTURES[matchKey] : null;
+      const onchainMatch = code === 0 ? null : await queryCatalogue(raw, included);
+      const match = onchainMatch ? { title: onchainMatch.title, explanation: onchainMatch.explanation, next: onchainMatch.safeNext, feeNote: onchainMatch.feeNote, evidence: onchainMatch.evidence } : localMatch;
       setReport({
         status: !included ? "UNRESOLVED" : code === 0 ? "INCLUDED SUCCESS" : "INCLUDED FAILURE",
         title: !included ? "Transaction inclusion is not confirmed" : code === 0 ? "The transaction executed successfully" : match?.title ?? "Included failure; cause not verified",
@@ -77,21 +99,24 @@ export default function Home() {
         feeNote: match?.feeNote ?? "Review returned gas and fee fields; no more specific debit conclusion is established.",
         network: net.label, chain: net.chain, hash: normalized, height: tx.height, index: tx.index,
         wanted: result.gas_wanted, used: result.gas_used, fee: result.fee, raw,
-        confidence: match ? "Catalogue match" : "Not classified", kind: "LIVE RPC RESULT",
+        confidence: onchainMatch ? "On-chain catalogue v" + onchainMatch.version : match ? "Local catalogue mirror" : "Not classified", kind: "LIVE RPC RESULT", evidence: onchainMatch?.evidence ?? match?.evidence,
+        catalogueSource: onchainMatch ? "On-chain Gno catalogue v" + onchainMatch.version : "Local catalogue mirror · on-chain realm unavailable",
       });
     } catch (cause) {
       setReport({ status: "UNRESOLVED", title: "The network lookup could not be completed", explanation: "TxClinic could not verify this transaction. This is not evidence that the transaction failed.", next: "Verify the network and hash, then try again or use the official explorer.", feeNote: "No fee conclusion is available without a verified included result.", network: net.label, chain: net.chain, hash: normalized, raw: cause instanceof Error ? cause.message : "Unknown RPC error" });
     } finally { setBusy(false); }
   }
-  function diagnoseRaw() {
+  async function diagnoseRaw() {
     const value = rawError.trim();
     if (value.length < 8) { setError("Paste the complete error message so TxClinic can inspect its fingerprint."); return; }
+    setBusy(true); setError("");
     const key = classifyError(value, false);
-    const match = key === "pool014" ? { title: "This pool is currently locked", explanation: "A documented GnoSwap pool error was returned.", next: "Avoid repeated retries; check pool state or contact GnoSwap support.", feeNote: "Text alone cannot establish whether an execution fee was charged.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" }
+    const localMatch = key === "pool014" ? { title: "This pool is currently locked", explanation: "A documented GnoSwap pool error was returned.", next: "Avoid repeated retries; check pool state or contact GnoSwap support.", feeNote: "Text alone cannot establish whether an execution fee was charged.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" }
       : key === "pool015" ? { title: "The requested swap price is outside the pool range", explanation: "A documented GnoSwap pool error was returned.", next: "Review the quote and pool state. Do not automatically widen slippage.", feeNote: "Text alone cannot establish whether an execution fee was charged.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" }
       : key === "pool027" ? { title: "The pool does not have enough balance", explanation: "A documented GnoSwap pool error was returned.", next: "Review amount, quote, price impact and available routes.", feeNote: "Text alone cannot establish whether an execution fee was charged.", evidence: "https://gno.land/r/gnoswap/pool/v1$source&file=errors.gno" }
       : key ? FIXTURES[key] : null;
-    setError("");
+    const onchainMatch = await queryCatalogue(value, false);
+    const match = onchainMatch ? { title: onchainMatch.title, explanation: onchainMatch.explanation, next: onchainMatch.safeNext, feeNote: onchainMatch.feeNote, evidence: onchainMatch.evidence } : localMatch;
     setReport({
       status: "TEXT ONLY · UNVERIFIED",
       title: match?.title ?? "No verified fingerprint match",
@@ -99,11 +124,12 @@ export default function Home() {
       next: match?.next ?? "Keep the complete message and surrounding context. Share the support packet with the realm maintainer.",
       feeNote: "Pasted text alone cannot establish whether a transaction was included or whether a fee was charged.",
       network: net.label, chain: net.chain, raw: value,
-      confidence: match ? "Fingerprint match" : "Not classified",
+      confidence: onchainMatch ? "On-chain catalogue v" + onchainMatch.version : match ? "Local catalogue mirror" : "Not classified",
       kind: "USER-SUPPLIED ERROR · NOT CHAIN VERIFIED",
-      evidence: match?.evidence,
-      catalogueSource: "Local catalogue mirror · on-chain publication pending"
+      evidence: onchainMatch?.evidence ?? match?.evidence,
+      catalogueSource: onchainMatch ? "On-chain Gno catalogue v" + onchainMatch.version : "Local catalogue mirror · on-chain realm unavailable"
     });
+    setBusy(false);
   }
   async function copyPacket() {
     try { await navigator.clipboard.writeText(packet); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { setCopied(false); }
