@@ -70,8 +70,8 @@ func FindJSON(raw string, included bool) string {
 }
 
 func Render(path string) string {
-    if path == "" || path == "/" {
-        return "TxClinic diagnosis catalogue v" + Version() + " — read-only curated records."
-    }
-    return "Unknown catalogue path."
+	if path == "" || path == "/" {
+		return "TxClinic diagnosis catalogue v" + Version() + " — read-only curated records."
+	}
+	return "Unknown catalogue path."
 }
